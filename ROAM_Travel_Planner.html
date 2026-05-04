@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ROAM — AI Travel Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#07090f;--bg2:#0d1117;--bg3:#111827;--card:#141c2b;--border:rgba(255,255,255,0.06);--border2:rgba(255,255,255,0.12);--gold:#f59e0b;--gold2:#fbbf24;--blue:#3b82f6;--teal:#14b8a6;--green:#22c55e;--red:#ef4444;--purple:#a78bfa;--text:#f1f5f9;--text2:#94a3b8;--text3:#475569;--shadow:0 20px 60px rgba(0,0,0,0.6)}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif}
+#splash{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;transition:opacity 0.9s cubic-bezier(0.4,0,0.2,1),transform 0.9s cubic-bezier(0.4,0,0.2,1)}
+#splash.exit{opacity:0;transform:scale(1.05);pointer-events:none}
+.splash-logo-ring{width:110px;height:110px;position:relative;margin-bottom:2rem}
+.splash-orbit{position:absolute;border-radius:50%;border:1.5px solid transparent;animation:orbit linear infinite}
+.o1{inset:0;border-top-color:var(--gold);border-right-color:rgba(245,158,11,0.4);animation-duration:4s}
+.o2{inset:12px;border-bottom-color:var(--blue);border-left-color:rgba(59,130,246,0.4);animation-duration:3s;animation-direction:reverse}
+.o3{inset:24px;border-top-color:var(--teal);animation-duration:5s}
+@keyframes orbit{to{transform:rotate(360deg)}}
+.splash-core{position:absolute;inset:38px;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(245,158,11,0.25),rgba(59,130,246,0.15),transparent 70%);display:flex;align-items:center;justify-content:center}
+.splash-icon{font-size:1.5rem;animation:float 3s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+.splash-wordmark{font-family:'Playfair Display',serif;font-size:3.8rem;font-weight:700;letter-spacing:0.12em;color:var(--text);margin-bottom:0.4rem}
+.splash-wordmark span{color:var(--gold)}
+.splash-tagline{font-size:0.85rem;color:var(--text2);letter-spacing:0.25em;font-weight:300;margin-bottom:3rem}
+.splash-loading{width:220px;display:flex;flex-direction:column;align-items:center;gap:0.6rem}
+.splash-track{width:100%;height:1.5px;background:rgba(255,255,255,0.07);border-radius:99px;overflow:hidden}
+.splash-fill{height:100%;background:linear-gradient(90deg,var(--gold),var(--blue));border-radius:99px;animation:fill-bar 2.4s cubic-bezier(0.4,0,0.2,1) forwards}
+@keyframes fill-bar{0%{width:0}100%{width:100%}}
+.splash-msg{font-size:0.72rem;color:var(--text3);font-family:'JetBrains Mono',monospace;letter-spacing:0.05em;min-height:1.1em;transition:all 0.3s}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:72px 1fr;opacity:0;transition:opacity 0.6s ease;pointer-events:none}
+#app.ready{opacity:1;pointer-events:all}
+#sidebar{background:var(--bg2);border-right:1px solid var(--border);display:flex;flex-direction:column;align-items:center;padding:1.2rem 0;gap:0.3rem;z-index:100}
+.nav-logo-small{font-family:'Playfair Display',serif;font-size:1.1rem;font-weight:700;color:var(--gold);margin-bottom:1rem;letter-spacing:0.1em}
+.nav-item{width:48px;height:48px;border-radius:14px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.25s;position:relative;font-size:1.3rem;color:var(--text3);border:1px solid transparent}
+.nav-item:hover{background:rgba(255,255,255,0.05);color:var(--text2)}
+.nav-item.active{background:rgba(245,158,11,0.12);color:var(--gold);border-color:rgba(245,158,11,0.2)}
+.nav-tooltip{position:absolute;left:calc(100% + 12px);background:var(--card);color:var(--text);font-size:0.72rem;font-weight:500;padding:0.35rem 0.7rem;border-radius:8px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity 0.2s;border:1px solid var(--border2);box-shadow:var(--shadow);z-index:200;letter-spacing:0.05em}
+.nav-item:hover .nav-tooltip{opacity:1}
+.nav-divider{width:32px;height:1px;background:var(--border);margin:0.5rem 0}
+.nav-spacer{flex:1}
+.nav-dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);margin-bottom:0.5rem;animation:pulse-dot 2s infinite}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:0.4}}
+.nav-ver{font-size:0.6rem;color:var(--text3);font-family:'JetBrains Mono',monospace}
+#content{position:relative;overflow:hidden;background:var(--bg)}
+.page{position:absolute;inset:0;overflow-y:auto;display:none}
+.page.active{display:block}
+.page::-webkit-scrollbar{width:3px}
+.page::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:99px}
+.home-hero{height:100vh;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:3rem 2.5rem}
+.hero-bg{position:absolute;inset:0;background:linear-gradient(135deg,#07090f 0%,#0d1832 40%,#071218 100%);overflow:hidden}
+.hero-globe{position:absolute;top:-40px;right:-80px;width:580px;height:580px;border-radius:50%;background:radial-gradient(circle at 35% 40%,rgba(245,158,11,0.08) 0%,rgba(59,130,246,0.06) 40%,transparent 70%);border:1px solid rgba(255,255,255,0.04);box-shadow:inset 0 0 120px rgba(245,158,11,0.04)}
+.hero-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.025) 1px,transparent 1px);background-size:60px 60px;mask-image:radial-gradient(ellipse at 70% 30%,black 20%,transparent 70%)}
+.hero-particles{position:absolute;inset:0;pointer-events:none}
+.hero-content{position:relative;z-index:2}
+.hero-badge{display:inline-flex;align-items:center;gap:0.5rem;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);padding:0.35rem 0.9rem;border-radius:99px;font-size:0.72rem;color:var(--gold);font-weight:500;letter-spacing:0.08em;margin-bottom:1.5rem}
+.badge-dot{width:5px;height:5px;border-radius:50%;background:var(--gold);animation:pulse-dot 1.5s infinite}
+.hero-title{font-family:'Playfair Display',serif;font-size:clamp(2.2rem,5vw,3.8rem);font-weight:700;line-height:1.1;margin-bottom:1rem;background:linear-gradient(135deg,#f1f5f9 0%,#94a3b8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero-title em{font-style:normal;-webkit-text-fill-color:var(--gold)}
+.hero-sub{font-size:1rem;color:var(--text2);font-weight:300;max-width:480px;line-height:1.7;margin-bottom:2.5rem}
+.hero-search{display:flex;align-items:center;gap:0;max-width:560px;background:rgba(255,255,255,0.05);border:1px solid var(--border2);border-radius:14px;overflow:hidden;backdrop-filter:blur(10px)}
+.hero-search input{flex:1;background:transparent;border:none;outline:none;padding:1rem 1.2rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.9rem}
+.hero-search input::placeholder{color:var(--text3)}
+.hero-search-btn{padding:0.7rem 1.4rem;background:var(--gold);border:none;color:#000;font-family:'DM Sans',sans-serif;font-weight:600;font-size:0.85rem;cursor:pointer;transition:all 0.2s;letter-spacing:0.02em}
+.hero-search-btn:hover{background:var(--gold2)}
+.hero-stats{display:flex;gap:2.5rem;margin-top:2rem}
+.hero-stat{display:flex;flex-direction:column;gap:0.2rem}
+.hs-val{font-family:'Playfair Display',serif;font-size:1.6rem;font-weight:700;color:var(--gold)}
+.hs-lbl{font-size:0.72rem;color:var(--text3);font-weight:400;letter-spacing:0.08em}
+.section-header{padding:1.5rem 2rem 1rem;display:flex;align-items:center;justify-content:space-between}
+.section-title{font-family:'Playfair Display',serif;font-size:1.3rem;font-weight:600;color:var(--text)}
+.section-link{font-size:0.8rem;color:var(--gold);cursor:pointer;font-weight:500}
+.dest-row{display:flex;gap:1rem;padding:0 2rem 1rem;overflow-x:auto}
+.dest-row::-webkit-scrollbar{display:none}
+.dest-card{flex-shrink:0;width:200px;border-radius:16px;overflow:hidden;cursor:pointer;transition:transform 0.3s,box-shadow 0.3s;position:relative}
+.dest-card:hover{transform:translateY(-6px);box-shadow:0 20px 40px rgba(0,0,0,0.5)}
+.dest-img{height:140px;display:flex;align-items:flex-end;padding:1rem;position:relative;background-size:cover;background-position:center}
+.dest-img::after{content:'';position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,0.8),transparent 50%)}
+.dest-img-content{position:relative;z-index:1}
+.dest-name{font-size:0.95rem;font-weight:600;color:#fff}
+.dest-country{font-size:0.7rem;color:rgba(255,255,255,0.6)}
+.dest-meta{padding:0.8rem;background:var(--card);display:flex;justify-content:space-between;align-items:center}
+.dest-price{font-size:0.8rem;font-weight:600;color:var(--gold)}
+.dest-rating{font-size:0.72rem;color:var(--text2)}
+.quick-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:0.8rem;padding:0 2rem 2rem}
+.qa-btn{padding:1.2rem 1rem;border-radius:14px;border:1px solid var(--border);background:var(--card);cursor:pointer;transition:all 0.25s;display:flex;flex-direction:column;align-items:center;gap:0.6rem;text-align:center}
+.qa-btn:hover{border-color:var(--border2);background:rgba(255,255,255,0.03);transform:translateY(-2px)}
+.qa-icon{font-size:1.6rem}
+.qa-label{font-size:0.78rem;color:var(--text2);font-weight:500}
+#map-page{display:grid;grid-template-columns:320px 1fr;height:100%}
+#map-sidebar{background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;display:flex;flex-direction:column}
+#map-sidebar::-webkit-scrollbar{width:3px}
+#map-sidebar::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:99px}
+#leaflet-map{flex:1;z-index:1}
+.map-search-box{padding:1.2rem}
+.map-title{font-family:'Playfair Display',serif;font-size:1.1rem;font-weight:600;margin-bottom:1rem;color:var(--text)}
+.map-input-group{position:relative;margin-bottom:0.6rem}
+.map-icon-label{position:absolute;left:0.9rem;top:50%;transform:translateY(-50%);font-size:0.9rem;z-index:1;pointer-events:none}
+.map-input{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:0.75rem 0.9rem 0.75rem 2.4rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.85rem;outline:none;transition:all 0.2s}
+.map-input:focus{border-color:var(--gold);background:rgba(245,158,11,0.04)}
+.map-input::placeholder{color:var(--text3)}
+.route-btn{width:100%;padding:0.8rem;border-radius:10px;border:none;background:linear-gradient(135deg,var(--gold),#d97706);color:#000;font-family:'DM Sans',sans-serif;font-weight:600;font-size:0.85rem;cursor:pointer;transition:all 0.2s;letter-spacing:0.03em;margin-top:0.4rem}
+.route-btn:hover{opacity:0.9;transform:translateY(-1px);box-shadow:0 4px 20px rgba(245,158,11,0.4)}
+.route-btn:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+.map-divider{height:1px;background:var(--border);margin:1rem 0}
+.route-info{padding:0 1.2rem}
+.route-stats{display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;margin-bottom:1rem}
+.rs-item{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:0.8rem;text-align:center}
+.rs-val{font-size:1rem;font-weight:600;color:var(--gold);font-family:'JetBrains Mono',monospace}
+.rs-lbl{font-size:0.65rem;color:var(--text3);letter-spacing:0.08em;margin-top:0.15rem}
+.transport-tabs{display:flex;gap:0.4rem;padding:0 1.2rem;margin-bottom:0.8rem}
+.tt{flex:1;padding:0.5rem;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text3);font-family:'DM Sans',sans-serif;font-size:0.72rem;cursor:pointer;transition:all 0.2s;text-align:center}
+.tt.sel{background:rgba(245,158,11,0.1);border-color:var(--gold);color:var(--gold)}
+.cost-row{display:flex;justify-content:space-between;align-items:center;padding:0.6rem 1.2rem;border-bottom:1px solid var(--border);font-size:0.82rem}
+.cost-label{color:var(--text2)}
+.cost-val{font-weight:600;color:var(--text);font-family:'JetBrains Mono',monospace}
+.poi-section{padding:1rem 1.2rem}
+.poi-title{font-size:0.72rem;color:var(--text3);letter-spacing:0.12em;font-weight:500;margin-bottom:0.8rem}
+.poi-card{display:flex;align-items:center;gap:0.8rem;padding:0.7rem;border-radius:10px;cursor:pointer;transition:all 0.2s;border:1px solid transparent;margin-bottom:0.4rem}
+.poi-card:hover{background:var(--bg3);border-color:var(--border)}
+.poi-emoji{font-size:1.3rem;width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--bg3);flex-shrink:0}
+.poi-name{font-size:0.82rem;font-weight:500;color:var(--text);line-height:1.3}
+.poi-meta{font-size:0.68rem;color:var(--text3);margin-top:0.1rem}
+.poi-dist{font-size:0.68rem;color:var(--gold);margin-left:auto;flex-shrink:0;font-family:'JetBrains Mono',monospace}
+.weather-card{margin:0 1.2rem 1rem;padding:1rem;border-radius:12px;background:linear-gradient(135deg,rgba(59,130,246,0.1),rgba(20,184,166,0.08));border:1px solid rgba(59,130,246,0.2)}
+.weather-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:0.5rem}
+.weather-loc{font-size:0.85rem;font-weight:600;color:var(--text)}
+.weather-temp-big{font-family:'Playfair Display',serif;font-size:2rem;font-weight:700;color:var(--blue)}
+.weather-details{display:flex;gap:1rem;font-size:0.7rem;color:var(--text3)}
+#budget-page{display:grid;grid-template-columns:340px 1fr;height:100%}
+.budget-form-panel{background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;padding:1.5rem}
+.budget-form-panel::-webkit-scrollbar{width:3px}
+.budget-form-panel::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:99px}
+.budget-results-panel{overflow-y:auto;padding:1.5rem;display:flex;flex-direction:column;gap:1rem}
+.budget-results-panel::-webkit-scrollbar{width:3px}
+.budget-results-panel::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:99px}
+.page-title{font-family:'Playfair Display',serif;font-size:1.3rem;font-weight:600;color:var(--text);margin-bottom:1.5rem}
+.field{margin-bottom:1rem}
+.field-label{font-size:0.7rem;color:var(--text3);letter-spacing:0.1em;font-weight:500;margin-bottom:0.4rem}
+.field-input,.field-select{width:100%;background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:0.7rem 0.9rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.85rem;outline:none;transition:all 0.2s;appearance:none}
+.field-input:focus,.field-select:focus{border-color:var(--gold);background:rgba(245,158,11,0.03)}
+.field-select option{background:var(--bg3)}
+.budget-calc-btn{width:100%;padding:0.9rem;border-radius:10px;border:none;background:linear-gradient(135deg,var(--gold),#d97706);color:#000;font-family:'DM Sans',sans-serif;font-weight:600;font-size:0.9rem;cursor:pointer;transition:all 0.2s;margin-top:0.5rem}
+.budget-calc-btn:hover{opacity:0.9;box-shadow:0 4px 25px rgba(245,158,11,0.4)}
+.bcard{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.2rem}
+.bcard-title{font-size:0.68rem;color:var(--text3);letter-spacing:0.12em;font-weight:500;margin-bottom:1rem}
+.total-amount{font-family:'Playfair Display',serif;font-size:2.8rem;font-weight:700;color:var(--gold);line-height:1}
+.total-sub{font-size:0.78rem;color:var(--text3);margin-top:0.4rem}
+.breakdown-grid{display:grid;grid-template-columns:1fr 1fr;gap:0.6rem}
+.bk-item{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:0.9rem}
+.bk-icon{font-size:1.2rem;margin-bottom:0.5rem}
+.bk-label{font-size:0.68rem;color:var(--text3);font-weight:500;letter-spacing:0.05em}
+.bk-val{font-family:'JetBrains Mono',monospace;font-size:1rem;font-weight:600;color:var(--text);margin-top:0.2rem}
+.bk-pct{font-size:0.65rem;color:var(--text3);margin-top:0.1rem}
+.chart-wrap{height:220px;position:relative}
+.itinerary-day{border-left:2px solid var(--gold);padding-left:1rem;margin-bottom:1.2rem}
+.itin-day-label{font-size:0.72rem;color:var(--gold);letter-spacing:0.1em;font-weight:600;margin-bottom:0.5rem}
+.itin-item{display:flex;align-items:flex-start;gap:0.6rem;font-size:0.82rem;color:var(--text2);margin-bottom:0.4rem;line-height:1.4}
+.itin-item::before{content:'·';color:var(--gold);flex-shrink:0;margin-top:0.05em}
+.tip-item{display:flex;gap:0.8rem;padding:0.8rem;border-radius:10px;background:rgba(255,255,255,0.02);border:1px solid var(--border);margin-bottom:0.5rem;align-items:flex-start}
+.tip-icon{font-size:1rem;flex-shrink:0;margin-top:0.1rem}
+.tip-text{font-size:0.8rem;color:var(--text2);line-height:1.5}
+.tip-save{font-size:0.72rem;color:var(--green);font-weight:600;margin-top:0.2rem}
+#mini-map{height:180px;border-radius:12px;overflow:hidden;border:1px solid var(--border)}
+#chat-page{display:grid;grid-template-columns:260px 1fr;height:100%}
+.chat-sidebar{background:var(--bg2);border-right:1px solid var(--border);padding:1.2rem;overflow-y:auto;display:flex;flex-direction:column;gap:0.8rem}
+.chat-sidebar::-webkit-scrollbar{width:3px}
+.chat-sidebar::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08)}
+.chat-title{font-family:'Playfair Display',serif;font-size:1.1rem;font-weight:600;color:var(--text);margin-bottom:0.2rem}
+.chat-sub{font-size:0.75rem;color:var(--text3);line-height:1.5;margin-bottom:0.5rem}
+.preset-section-title{font-size:0.65rem;color:var(--text3);letter-spacing:0.12em;font-weight:600;margin-bottom:0.5rem}
+.preset-btn{width:100%;padding:0.7rem 0.8rem;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:'DM Sans',sans-serif;font-size:0.78rem;cursor:pointer;transition:all 0.2s;text-align:left;line-height:1.4;margin-bottom:0.35rem;display:flex;align-items:flex-start;gap:0.6rem}
+.preset-btn:hover{background:var(--bg3);border-color:var(--border2);color:var(--text)}
+.preset-btn span{font-size:1rem;flex-shrink:0;margin-top:0.05rem}
+.agent-status-panel{margin-top:auto;background:var(--bg3);border:1px solid var(--border);border-radius:12px;padding:0.9rem}
+.asp-title{font-size:0.65rem;color:var(--text3);letter-spacing:0.12em;margin-bottom:0.7rem}
+.asp-agent{display:flex;align-items:center;gap:0.6rem;margin-bottom:0.5rem;font-size:0.75rem;color:var(--text2)}
+.asp-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.asp-dot.on{background:var(--green);box-shadow:0 0 6px var(--green);animation:pulse-dot 2s infinite}
+.asp-dot.busy{background:var(--gold);box-shadow:0 0 6px var(--gold)}
+.chat-main{display:flex;flex-direction:column;background:var(--bg)}
+.chat-top{padding:1rem 1.5rem;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:0.8rem;flex-shrink:0}
+.chat-top-icon{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,rgba(245,158,11,0.2),rgba(59,130,246,0.2));display:flex;align-items:center;justify-content:center;font-size:1.1rem}
+.chat-top-title{font-size:0.9rem;font-weight:600;color:var(--text)}
+.chat-top-sub{font-size:0.72rem;color:var(--text3)}
+.chat-msgs{flex:1;overflow-y:auto;padding:1.2rem 1.5rem;display:flex;flex-direction:column;gap:0.8rem}
+.chat-msgs::-webkit-scrollbar{width:3px}
+.chat-msgs::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08);border-radius:99px}
+.bubble{max-width:78%;padding:0.9rem 1.1rem;border-radius:16px;font-size:0.85rem;line-height:1.6}
+.bubble.user{align-self:flex-end;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.2);color:var(--text);border-radius:16px 16px 4px 16px}
+.bubble.bot{align-self:flex-start;background:var(--card);border:1px solid var(--border);color:var(--text2);border-radius:4px 16px 16px 16px}
+.bubble-agent{font-size:0.65rem;color:var(--gold);font-family:'JetBrains Mono',monospace;letter-spacing:0.08em;margin-bottom:0.4rem;display:flex;align-items:center;gap:0.4rem}
+.bubble-agent::before{content:'';width:16px;height:1px;background:var(--gold);opacity:0.5}
+.thinking-dots{display:flex;gap:4px;align-items:center;padding:0.5rem 0.3rem}
+.td{width:7px;height:7px;border-radius:50%;background:var(--text3);animation:td-anim 1.2s ease-in-out infinite}
+.td:nth-child(2){animation-delay:0.2s}.td:nth-child(3){animation-delay:0.4s}
+@keyframes td-anim{0%,80%,100%{transform:scale(0.7);opacity:0.4}40%{transform:scale(1);opacity:1}}
+.chat-input-row{padding:1rem 1.5rem;border-top:1px solid var(--border);display:flex;gap:0.7rem;align-items:flex-end;flex-shrink:0}
+.chat-textarea{flex:1;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:0.8rem 1rem;color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.85rem;resize:none;min-height:44px;max-height:120px;outline:none;transition:border-color 0.2s;line-height:1.5}
+.chat-textarea:focus{border-color:var(--gold)}
+.chat-textarea::placeholder{color:var(--text3)}
+.chat-send-btn{width:44px;height:44px;border-radius:12px;border:none;background:var(--gold);color:#000;font-size:1.1rem;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.chat-send-btn:hover{background:var(--gold2);transform:scale(1.05)}
+.chat-send-btn:disabled{opacity:0.4;cursor:not-allowed;transform:none}
+.chat-suggestions{padding:0 1.5rem 0.8rem;display:flex;flex-wrap:wrap;gap:0.4rem}
+.sugg{padding:0.35rem 0.8rem;border-radius:99px;border:1px solid var(--border);font-size:0.72rem;color:var(--text3);cursor:pointer;transition:all 0.2s;background:transparent}
+.sugg:hover{border-color:var(--gold);color:var(--gold);background:rgba(245,158,11,0.06)}
+#agents-page{padding:1.5rem;overflow-y:auto}
+#agents-page::-webkit-scrollbar{width:3px}
+#agents-page::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.08)}
+.agents-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem}
+.agents-title{font-family:'Playfair Display',serif;font-size:1.5rem;font-weight:600}
+.agents-live-badge{display:flex;align-items:center;gap:0.5rem;background:rgba(34,197,94,0.1);border:1px solid rgba(34,197,94,0.25);padding:0.4rem 1rem;border-radius:99px;font-size:0.72rem;color:var(--green);font-weight:500}
+.agents-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem}
+.ag-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.2rem;position:relative;overflow:hidden;transition:all 0.3s}
+.ag-card:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:0 10px 30px rgba(0,0,0,0.4)}
+.ag-card-glow{position:absolute;top:-60px;right:-60px;width:150px;height:150px;border-radius:50%;opacity:0.06;pointer-events:none}
+.ag-header{display:flex;align-items:center;gap:0.8rem;margin-bottom:1rem}
+.ag-avatar{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;flex-shrink:0;position:relative}
+.ag-name{font-size:0.9rem;font-weight:600;color:var(--text)}
+.ag-model{font-size:0.68rem;color:var(--text3);font-family:'JetBrains Mono',monospace;margin-top:0.1rem}
+.ag-status-row{display:flex;align-items:center;gap:0.5rem;margin-bottom:1rem}
+.ag-status-dot{width:6px;height:6px;border-radius:50%}
+.ag-status-text{font-size:0.72rem;font-family:'JetBrains Mono',monospace}
+.ag-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-bottom:1rem}
+.ag-metric{background:var(--bg3);border-radius:8px;padding:0.6rem;text-align:center}
+.ag-metric-val{font-size:0.9rem;font-weight:600;font-family:'JetBrains Mono',monospace}
+.ag-metric-lbl{font-size:0.58rem;color:var(--text3);letter-spacing:0.06em;margin-top:0.1rem}
+.ag-progress{margin-bottom:0.5rem}
+.ag-progress-label{display:flex;justify-content:space-between;font-size:0.68rem;color:var(--text3);margin-bottom:0.3rem}
+.ag-progress-track{height:3px;background:rgba(255,255,255,0.06);border-radius:99px;overflow:hidden}
+.ag-progress-fill{height:100%;border-radius:99px;transition:width 0.5s ease}
+.ag-log{font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:rgba(255,255,255,0.35);line-height:1.8;height:80px;overflow:hidden;position:relative}
+.ag-log::after{content:'';position:absolute;bottom:0;inset-x:0;height:24px;background:linear-gradient(transparent,var(--card))}
+.ag-log-line{animation:log-in 0.3s ease forwards;opacity:0}
+@keyframes log-in{to{opacity:1}}
+.ag-log-line.accent{color:rgba(245,158,11,0.6)}
+.pipeline-section{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.5rem;margin-bottom:1rem}
+.pipeline-title{font-size:0.72rem;color:var(--text3);letter-spacing:0.12em;margin-bottom:1.2rem;font-weight:500}
+.pipeline-flow{display:flex;align-items:center;gap:0;overflow-x:auto}
+.pipe-step{display:flex;flex-direction:column;align-items:center;gap:0.4rem;padding:0.8rem 1.2rem;border-radius:10px;background:var(--bg3);border:1px solid var(--border);min-width:100px;text-align:center;flex-shrink:0}
+.pipe-step.active-step{border-color:var(--gold);background:rgba(245,158,11,0.06)}
+.pipe-step-icon{font-size:1.2rem}
+.pipe-step-name{font-size:0.68rem;font-weight:600;color:var(--text2)}
+.pipe-step-time{font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--gold)}
+.pipe-arrow{font-size:0.8rem;color:var(--text3);padding:0 0.3rem;flex-shrink:0}
+.comms-section{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:1.2rem}
+.comms-feed{font-family:'JetBrains Mono',monospace;font-size:0.68rem;color:rgba(0,255,200,0.5);line-height:2;height:120px;overflow:hidden;position:relative}
+.comms-feed::after{content:'';position:absolute;bottom:0;inset-x:0;height:30px;background:linear-gradient(transparent,var(--card))}
+.comms-line{animation:log-in 0.3s ease forwards;opacity:0}
+.comms-line .cf-from{color:rgba(245,158,11,0.7)}
+.comms-line .cf-to{color:rgba(59,130,246,0.7)}
+.comms-line .cf-msg{color:rgba(255,255,255,0.35)}
+.leaflet-container{background:#07090f;font-family:'DM Sans',sans-serif}
+.leaflet-popup-content-wrapper{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+.leaflet-popup-content{color:var(--text);font-family:'DM Sans',sans-serif;font-size:0.82rem}
+.leaflet-popup-tip{background:var(--card)}
+.leaflet-control-zoom a{background:var(--card) !important;color:var(--text) !important;border-color:var(--border) !important}
+.leaflet-control-attribution{background:rgba(7,9,15,0.8) !important;color:var(--text3) !important;font-size:0.6rem !important}
+@keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.fade-up{animation:fadeUp 0.4s ease forwards}
+.tag{display:inline-flex;align-items:center;gap:0.3rem;padding:0.2rem 0.6rem;border-radius:99px;font-size:0.65rem;font-weight:500;letter-spacing:0.05em}
+.tag-green{background:rgba(34,197,94,0.1);color:var(--green);border:1px solid rgba(34,197,94,0.2)}
+
+/* ====== IMPORTANT NOTE OVERLAY ====== */
+#api-note{position:fixed;bottom:1rem;right:1rem;z-index:9998;background:var(--card);border:1px solid rgba(245,158,11,0.3);border-radius:14px;padding:1rem 1.2rem;max-width:320px;box-shadow:var(--shadow)}
+#api-note-title{font-size:0.75rem;font-weight:600;color:var(--gold);margin-bottom:0.4rem}
+#api-note-body{font-size:0.72rem;color:var(--text2);line-height:1.5}
+#api-note-close{position:absolute;top:0.5rem;right:0.7rem;background:none;border:none;color:var(--text3);cursor:pointer;font-size:1rem}
+</style>
+</head>
+<body>
+
+<!-- API Key Notice -->
+<div id="api-note">
+  <button id="api-note-close" onclick="document.getElementById('api-note').remove()">✕</button>
+  <div id="api-note-title">⚠️ AI Chat Setup Required</div>
+  <div id="api-note-body">
+    To use the AI Planner tab, replace <code style="color:var(--gold);font-size:0.7rem">YOUR_API_KEY_HERE</code> in the script with your <a href="https://console.anthropic.com" style="color:var(--gold)">Anthropic API key</a>.<br><br>
+    Maps, Budget, and all other features work without a key.
+  </div>
+</div>
+
+<div id="splash">
+  <div class="splash-logo-ring">
+    <div class="splash-orbit o1"></div>
+    <div class="splash-orbit o2"></div>
+    <div class="splash-orbit o3"></div>
+    <div class="splash-core"><div class="splash-icon">✈️</div></div>
+  </div>
+  <div class="splash-wordmark">R<span>O</span>AM</div>
+  <div class="splash-tagline">YOUR AI TRAVEL COMPANION</div>
+  <div class="splash-loading">
+    <div class="splash-track"><div class="splash-fill"></div></div>
+    <div class="splash-msg" id="splashMsg">Initializing travel engine…</div>
+  </div>
+</div>
+
+<div id="app">
+  <nav id="sidebar">
+    <div class="nav-logo-small">R</div>
+    <div class="nav-item active" data-page="home" onclick="go('home',this)">🏠<div class="nav-tooltip">Home</div></div>
+    <div class="nav-item" data-page="map" onclick="go('map',this)">🗺️<div class="nav-tooltip">Live Map</div></div>
+    <div class="nav-item" data-page="budget" onclick="go('budget',this)">💰<div class="nav-tooltip">Budget Planner</div></div>
+    <div class="nav-item" data-page="chat" onclick="go('chat',this)">🤖<div class="nav-tooltip">AI Planner</div></div>
+    <div class="nav-divider"></div>
+    <div class="nav-item" data-page="agents" onclick="go('agents',this)">⚡<div class="nav-tooltip">AI Engine</div></div>
+    <div class="nav-spacer"></div>
+    <div class="nav-dot"></div>
+    <div class="nav-ver">v2.4</div>
+  </nav>
+
+  <div id="content">
+
+    <!-- HOME -->
+    <div class="page active" id="page-home">
+      <div class="home-hero">
+        <div class="hero-bg">
+          <div class="hero-globe"></div>
+          <div class="hero-grid"></div>
+          <canvas id="particleCanvas" class="hero-particles"></canvas>
+        </div>
+        <div class="hero-content fade-up">
+          <div class="hero-badge"><div class="badge-dot"></div>AI-Powered Travel Planning</div>
+          <h1 class="hero-title">Plan your next<br>adventure with <em>AI.</em></h1>
+          <p class="hero-sub">6 intelligent agents working in parallel — routes, budgets, recommendations, and complete itineraries in seconds.</p>
+          <div class="hero-search">
+            <input id="heroSearch" type="text" placeholder="Where do you want to go?" onkeydown="if(event.key==='Enter')heroSearchGo()">
+            <button class="hero-search-btn" onclick="heroSearchGo()">Explore →</button>
+          </div>
+          <div class="hero-stats">
+            <div class="hero-stat"><div class="hs-val" id="hs1">0</div><div class="hs-lbl">DESTINATIONS</div></div>
+            <div class="hero-stat"><div class="hs-val" id="hs2">0</div><div class="hs-lbl">TRIPS PLANNED</div></div>
+            <div class="hero-stat"><div class="hs-val" id="hs3">0ms</div><div class="hs-lbl">AVG RESPONSE</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header"><div class="section-title">Popular Destinations</div><div class="section-link" onclick="go('map',document.querySelector('[data-page=map]'))">View on Map →</div></div>
+      <div class="dest-row">
+        <div class="dest-card" onclick="quickPlan('Goa')"><div class="dest-img" style="background:linear-gradient(135deg,#0f5132,#1a6b3a,#0a3a2a)"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;opacity:0.4">🏖️</div><div class="dest-img-content"><div class="dest-name">Goa</div><div class="dest-country">India</div></div></div><div class="dest-meta"><div class="dest-price">From ₹8,000</div><div class="dest-rating">⭐ 4.6</div></div></div>
+        <div class="dest-card" onclick="quickPlan('Rajasthan')"><div class="dest-img" style="background:linear-gradient(135deg,#7c2d12,#92400e,#451a03)"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;opacity:0.4">🏰</div><div class="dest-img-content"><div class="dest-name">Rajasthan</div><div class="dest-country">India</div></div></div><div class="dest-meta"><div class="dest-price">From ₹12,000</div><div class="dest-rating">⭐ 4.8</div></div></div>
+        <div class="dest-card" onclick="quickPlan('Kerala')"><div class="dest-img" style="background:linear-gradient(135deg,#14532d,#166534,#052e16)"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;opacity:0.4">🌿</div><div class="dest-img-content"><div class="dest-name">Kerala</div><div class="dest-country">India</div></div></div><div class="dest-meta"><div class="dest-price">From ₹15,000</div><div class="dest-rating">⭐ 4.7</div></div></div>
+        <div class="dest-card" onclick="quickPlan('Manali')"><div class="dest-img" style="background:linear-gradient(135deg,#1e3a5f,#1e40af,#0c2461)"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;opacity:0.4">🏔️</div><div class="dest-img-content"><div class="dest-name">Manali</div><div class="dest-country">India</div></div></div><div class="dest-meta"><div class="dest-price">From ₹18,000</div><div class="dest-rating">⭐ 4.5</div></div></div>
+        <div class="dest-card" onclick="quickPlan('Bangkok Thailand')"><div class="dest-img" style="background:linear-gradient(135deg,#4c1d95,#5b21b6,#2e1065)"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;opacity:0.4">🛕</div><div class="dest-img-content"><div class="dest-name">Bangkok</div><div class="dest-country">Thailand</div></div></div><div class="dest-meta"><div class="dest-price">From ₹35,000</div><div class="dest-rating">⭐ 4.6</div></div></div>
+        <div class="dest-card" onclick="quickPlan('Bali Indonesia')"><div class="dest-img" style="background:linear-gradient(135deg,#0f766e,#0d9488,#042f2e)"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:3rem;opacity:0.4">🌺</div><div class="dest-img-content"><div class="dest-name">Bali</div><div class="dest-country">Indonesia</div></div></div><div class="dest-meta"><div class="dest-price">From ₹40,000</div><div class="dest-rating">⭐ 4.9</div></div></div>
+      </div>
+
+      <div class="section-header" style="margin-top:0.5rem"><div class="section-title">Quick Actions</div></div>
+      <div class="quick-actions">
+        <div class="qa-btn" onclick="go('chat',document.querySelector('[data-page=chat]'))"><div class="qa-icon">🤖</div><div class="qa-label">AI Trip Planner</div></div>
+        <div class="qa-btn" onclick="go('map',document.querySelector('[data-page=map]'))"><div class="qa-icon">🗺️</div><div class="qa-label">Live Route Map</div></div>
+        <div class="qa-btn" onclick="go('budget',document.querySelector('[data-page=budget]'))"><div class="qa-icon">💰</div><div class="qa-label">Budget Calculator</div></div>
+        <div class="qa-btn" onclick="go('agents',document.querySelector('[data-page=agents]'))"><div class="qa-icon">⚡</div><div class="qa-label">AI Engine Status</div></div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="page" id="page-map" style="display:none">
+      <div id="map-page">
+        <div id="map-sidebar">
+          <div class="map-search-box">
+            <div class="map-title">Live Route Map</div>
+            <div class="map-input-group"><div class="map-icon-label">📍</div><input class="map-input" id="mapFrom" placeholder="Starting point" value="Bangalore, India"></div>
+            <div class="map-input-group"><div class="map-icon-label">🎯</div><input class="map-input" id="mapTo" placeholder="Destination" value="Mysore, India"></div>
+            <div class="transport-tabs">
+              <button class="tt sel" id="t-car" onclick="setTransport('car',this)">🚗 Drive</button>
+              <button class="tt" id="t-transit" onclick="setTransport('transit',this)">🚌 Bus</button>
+              <button class="tt" id="t-flight" onclick="setTransport('flight',this)">✈️ Fly</button>
+            </div>
+            <button class="route-btn" id="routeBtn" onclick="computeRoute()">Find Route</button>
+          </div>
+          <div id="routeInfo" style="display:none">
+            <div class="map-divider"></div>
+            <div class="route-info">
+              <div class="route-stats">
+                <div class="rs-item"><div class="rs-val" id="rd">—</div><div class="rs-lbl">DISTANCE</div></div>
+                <div class="rs-item"><div class="rs-val" id="rt">—</div><div class="rs-lbl">DURATION</div></div>
+              </div>
+            </div>
+            <div class="cost-row"><div class="cost-label">⛽ Fuel cost</div><div class="cost-val" id="rfuel">—</div></div>
+            <div class="cost-row"><div class="cost-label">🚌 Bus / Train</div><div class="cost-val" id="rpt">—</div></div>
+            <div class="cost-row"><div class="cost-label">✈️ Flight est.</div><div class="cost-val" id="rflight">—</div></div>
+          </div>
+          <div class="map-divider"></div>
+          <div id="weatherCard" class="weather-card" style="display:none">
+            <div class="weather-top"><div><div class="weather-loc" id="wLoc">—</div><div class="weather-details" id="wDetails">Loading…</div></div><div class="weather-temp-big" id="wTemp">—</div></div>
+          </div>
+          <div class="poi-section">
+            <div class="poi-title">NEARBY ATTRACTIONS</div>
+            <div id="poiList">
+              <div class="poi-card" onclick="mapFlyTo(12.9716,77.5946,'Bangalore City Centre')"><div class="poi-emoji">🏙️</div><div><div class="poi-name">Bangalore City Centre</div><div class="poi-meta">Explore · Open 24h</div></div><div class="poi-dist">0 km</div></div>
+              <div class="poi-card" onclick="mapFlyTo(12.9352,77.6245,'ISKCON Temple')"><div class="poi-emoji">🛕</div><div><div class="poi-name">ISKCON Temple</div><div class="poi-meta">Spiritual · Free entry</div></div><div class="poi-dist">6 km</div></div>
+              <div class="poi-card" onclick="mapFlyTo(13.0067,77.5713,'Lalbagh Gardens')"><div class="poi-emoji">🌺</div><div><div class="poi-name">Lalbagh Botanical Garden</div><div class="poi-meta">Nature · ₹10 entry</div></div><div class="poi-dist">3 km</div></div>
+              <div class="poi-card" onclick="mapFlyTo(12.9719,77.5937,'Cubbon Park')"><div class="poi-emoji">🌳</div><div><div class="poi-name">Cubbon Park</div><div class="poi-meta">Nature · Free</div></div><div class="poi-dist">2 km</div></div>
+              <div class="poi-card" onclick="mapFlyTo(12.3052,76.6551,'Mysore Palace')"><div class="poi-emoji">🏰</div><div><div class="poi-name">Mysore Palace</div><div class="poi-meta">Heritage · ₹70 entry</div></div><div class="poi-dist">145 km</div></div>
+              <div class="poi-card" onclick="mapFlyTo(12.2958,76.6394,'Chamundi Hills')"><div class="poi-emoji">⛰️</div><div><div class="poi-name">Chamundi Hills</div><div class="poi-meta">Scenic · Free</div></div><div class="poi-dist">148 km</div></div>
+            </div>
+          </div>
+        </div>
+        <div id="leaflet-map"></div>
+      </div>
+    </div>
+
+    <!-- BUDGET -->
+    <div class="page" id="page-budget" style="display:none">
+      <div id="budget-page">
+        <div class="budget-form-panel">
+          <div class="page-title">Budget Planner</div>
+          <div class="field"><div class="field-label">DESTINATION</div><input class="field-input" id="bDest" value="Goa, India"></div>
+          <div class="field"><div class="field-label">FROM CITY</div><input class="field-input" id="bOrigin" value="Bangalore"></div>
+          <div class="field"><div class="field-label">NUMBER OF DAYS</div><input class="field-input" id="bDays" type="number" value="4" min="1" max="60"></div>
+          <div class="field"><div class="field-label">TRAVELLERS</div><input class="field-input" id="bPeople" type="number" value="2" min="1" max="30"></div>
+          <div class="field"><div class="field-label">ACCOMMODATION</div><select class="field-select" id="bAccom"><option value="budget">Budget — Hostel / Guesthouse</option><option value="mid" selected>Mid-range — 3-Star Hotel</option><option value="luxury">Luxury — 5-Star / Resort</option></select></div>
+          <div class="field"><div class="field-label">TRANSPORT</div><select class="field-select" id="bTransport"><option value="bus">Bus / Train</option><option value="flight" selected>Flight</option><option value="road">Self Drive</option></select></div>
+          <div class="field"><div class="field-label">TRAVEL STYLE</div><select class="field-select" id="bStyle"><option value="budget">Backpacker</option><option value="comfort" selected>Comfortable</option><option value="luxury">Luxury</option></select></div>
+          <div class="field"><div class="field-label">YOUR TOTAL BUDGET (₹)</div><input class="field-input" id="bMax" type="number" value="30000" min="0"></div>
+          <button class="budget-calc-btn" onclick="calcBudget()">Calculate Budget →</button>
+        </div>
+        <div class="budget-results-panel" id="budgetResults">
+          <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:1rem;opacity:0.4">
+            <div style="font-size:3rem">💰</div>
+            <div style="font-size:0.9rem;color:var(--text3)">Fill in your trip details and calculate</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHAT -->
+    <div class="page" id="page-chat" style="display:none">
+      <div id="chat-page">
+        <div class="chat-sidebar">
+          <div>
+            <div class="chat-title">AI Trip Planner</div>
+            <div class="chat-sub">Describe your dream trip — our AI handles routes, stays, budget, and a full itinerary.</div>
+          </div>
+          <div>
+            <div class="preset-section-title">POPULAR TRIPS</div>
+            <button class="preset-btn" onclick="setChat('Plan a 3-day Goa beach trip for 2 people under ₹20,000')"><span>🏖️</span>Goa beach weekend</button>
+            <button class="preset-btn" onclick="setChat('Best places in Kerala for a 5-day backwater and nature trip')"><span>🌿</span>Kerala backwaters</button>
+            <button class="preset-btn" onclick="setChat('Plan a Rajasthan heritage tour for 7 days with hotel recommendations')"><span>🏰</span>Rajasthan heritage</button>
+            <button class="preset-btn" onclick="setChat('Suggest a Himachal Pradesh adventure trip with trekking under ₹25,000')"><span>🏔️</span>Himachal adventure</button>
+            <button class="preset-btn" onclick="setChat('Plan a 5-day Bangkok Thailand trip from Bangalore under ₹50,000')"><span>✈️</span>Bangkok international</button>
+            <button class="preset-btn" onclick="setChat('Best hill stations near Bangalore for a weekend road trip')"><span>⛰️</span>Weekend hill escape</button>
+          </div>
+          <div class="agent-status-panel">
+            <div class="asp-title">AGENTS ACTIVE</div>
+            <div class="asp-agent"><div class="asp-dot on"></div>NLP Interpreter</div>
+            <div class="asp-agent"><div class="asp-dot on"></div>Route Planner</div>
+            <div class="asp-agent"><div class="asp-dot busy"></div>Budget Optimizer</div>
+            <div class="asp-agent"><div class="asp-dot on"></div>Recommendation Engine</div>
+            <div class="asp-agent"><div class="asp-dot on"></div>Itinerary Synthesizer</div>
+            <div class="asp-agent"><div class="asp-dot on"></div>Orchestrator</div>
+          </div>
+        </div>
+        <div class="chat-main">
+          <div class="chat-top">
+            <div class="chat-top-icon">✈️</div>
+            <div>
+              <div class="chat-top-title">ROAM AI Planner</div>
+              <div class="chat-top-sub">6 agents · Real-time routing · Budget aware</div>
+            </div>
+            <div style="margin-left:auto"><div class="tag tag-green"><div style="width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse-dot 1.5s infinite"></div>Online</div></div>
+          </div>
+          <div class="chat-msgs" id="chatMsgs">
+            <div class="bubble bot">
+              <div class="bubble-agent">✈️ ROAM AI · v2.4</div>
+              Hey! I'm your AI travel companion. Tell me your dream destination, dates, budget, and who you're travelling with — and I'll plan everything for you. Complete itinerary, real costs, best routes, and top places to stay. 🌍
+            </div>
+          </div>
+          <div class="chat-suggestions">
+            <button class="sugg" onclick="setChat('Best time to visit Goa?')">Best time for Goa?</button>
+            <button class="sugg" onclick="setChat('Hidden gems near Bangalore within 200km')">Hidden gems near Bangalore</button>
+            <button class="sugg" onclick="setChat('Solo trip to Rishikesh on a ₹10,000 budget')">Solo Rishikesh trip</button>
+            <button class="sugg" onclick="setChat('Family trip to Ooty for 4 days')">Family Ooty trip</button>
+          </div>
+          <div class="chat-input-row">
+            <textarea class="chat-textarea" id="chatInput" placeholder="Where do you want to go?" rows="1" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMsg()}"></textarea>
+            <button class="chat-send-btn" id="sendBtn" onclick="sendMsg()">→</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AGENTS -->
+    <div class="page" id="page-agents" style="display:none">
+      <div id="agents-page">
+        <div class="agents-header">
+          <div>
+            <div class="agents-title">AI Engine</div>
+            <div style="font-size:0.82rem;color:var(--text3);margin-top:0.2rem">6 intelligent agents running in parallel</div>
+          </div>
+          <div class="agents-live-badge"><div style="width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse-dot 1.5s infinite"></div>All systems operational</div>
+        </div>
+        <div class="agents-grid" id="agentsGrid"></div>
+        <div class="pipeline-section">
+          <div class="pipeline-title">REQUEST PIPELINE — live timing</div>
+          <div class="pipeline-flow">
+            <div class="pipe-step active-step"><div class="pipe-step-icon">📥</div><div class="pipe-step-name">User Input</div><div class="pipe-step-time" id="pp0">12ms</div></div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step"><div class="pipe-step-icon">🧠</div><div class="pipe-step-name">NLP Parse</div><div class="pipe-step-time" id="pp1">48ms</div></div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step"><div class="pipe-step-icon">🎯</div><div class="pipe-step-name">Dispatch</div><div class="pipe-step-time" id="pp2">8ms</div></div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step active-step"><div class="pipe-step-icon">⚡</div><div class="pipe-step-name">Parallel Agents</div><div class="pipe-step-time" id="pp3">130ms</div></div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step"><div class="pipe-step-icon">🔀</div><div class="pipe-step-name">Aggregation</div><div class="pipe-step-time" id="pp4">22ms</div></div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step"><div class="pipe-step-icon">🔮</div><div class="pipe-step-name">LLM Synthesis</div><div class="pipe-step-time" id="pp5">800ms</div></div>
+            <div class="pipe-arrow">→</div>
+            <div class="pipe-step active-step"><div class="pipe-step-icon">📤</div><div class="pipe-step-name">Response</div><div class="pipe-step-time" id="pp6">5ms</div></div>
+          </div>
+        </div>
+        <div class="comms-section" style="margin-top:1rem">
+          <div style="font-size:0.72rem;color:var(--text3);letter-spacing:0.12em;margin-bottom:0.8rem;font-weight:500">INTER-AGENT COMMUNICATION BUS</div>
+          <div class="comms-feed" id="commsFeed"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ============================================================
+// CONFIGURATION — paste your Anthropic API key here
+// ============================================================
+const ANTHROPIC_API_KEY = 'YOUR_API_KEY_HERE';
+
+// ============================================================
+// SPLASH
+// ============================================================
+const msgs=['Initializing travel engine…','Loading 50,000+ destinations…','Warming up language model…','Connecting route planner…','Starting budget optimizer…','Calibrating recommender…','All agents ready — welcome!'];
+let mi=0;
+const iv0=setInterval(()=>{const el=document.getElementById('splashMsg');if(el&&mi<msgs.length)el.textContent=msgs[mi++];if(mi>=msgs.length)clearInterval(iv0);},360);
+setTimeout(()=>{
+  document.getElementById('splash').classList.add('exit');
+  document.getElementById('app').classList.add('ready');
+  initParticles();animateHeroStats();buildAgentsGrid();startLiveLogs();startCommsBus();startPipelineTick();
+},2700);
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+let leafletReady=false;
+function go(page,el){
+  document.querySelectorAll('.page').forEach(p=>{p.style.display='none';p.classList.remove('active')});
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  const target=document.getElementById('page-'+page);
+  if(!target)return;
+  target.style.display='block';target.classList.add('active');
+  if(el)el.classList.add('active');
+  if(page==='map'&&!leafletReady){setTimeout(()=>{initLeaflet();leafletReady=true;},80);}
+  else if(page==='map'&&window.leafMap){setTimeout(()=>window.leafMap.invalidateSize(),80);}
+}
+function heroSearchGo(){const v=document.getElementById('heroSearch').value.trim();if(v){setChat('Plan a trip to '+v);go('chat',document.querySelector('[data-page=chat]'));}}
+function quickPlan(dest){setChat('Plan a complete trip to '+dest+' with budget, hotels, and itinerary');go('chat',document.querySelector('[data-page=chat]'));}
+
+// ============================================================
+// PARTICLES
+// ============================================================
+function initParticles(){
+  const c=document.getElementById('particleCanvas');if(!c)return;
+  const ctx=c.getContext('2d');let pts=[];
+  function resize(){c.width=c.offsetWidth;c.height=c.offsetHeight;pts=[];for(let i=0;i<50;i++)pts.push({x:Math.random()*c.width,y:Math.random()*c.height,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.5+.5});}
+  resize();window.addEventListener('resize',resize);
+  function draw(){ctx.clearRect(0,0,c.width,c.height);pts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>c.width)p.vx*=-1;if(p.y<0||p.y>c.height)p.vy*=-1;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fillStyle='rgba(245,158,11,0.25)';ctx.fill();});for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++){const dx=pts[i].x-pts[j].x,dy=pts[i].y-pts[j].y,d=Math.sqrt(dx*dx+dy*dy);if(d<100){ctx.beginPath();ctx.moveTo(pts[i].x,pts[i].y);ctx.lineTo(pts[j].x,pts[j].y);ctx.strokeStyle=`rgba(245,158,11,${.1*(1-d/100)})`;ctx.lineWidth=.5;ctx.stroke();}}requestAnimationFrame(draw);}draw();
+}
+function animateHeroStats(){
+  function count(id,target,suffix){let s=0,inc=target/100;const iv=setInterval(()=>{s=Math.min(s+inc,target);document.getElementById(id).textContent=Math.round(s)+suffix;if(s>=target)clearInterval(iv);},16);}
+  count('hs1',50000,'+');count('hs2',2400,'+');setTimeout(()=>{document.getElementById('hs3').textContent='234ms';},800);
+}
+
+// ============================================================
+// LEAFLET MAP — CartoDB Dark (free, no API key, no limits)
+// ============================================================
+let routePolyline=null,markerA=null,markerB=null,currentTransport='car';
+function setTransport(t,el){currentTransport=t;document.querySelectorAll('.tt').forEach(x=>x.classList.remove('sel'));el.classList.add('sel');}
+
+function initLeaflet(){
+  window.leafMap=L.map('leaflet-map',{zoomControl:false}).setView([12.9716,77.5946],12);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains:'abcd',maxZoom:19
+  }).addTo(window.leafMap);
+  L.control.zoom({position:'bottomright'}).addTo(window.leafMap);
+  addPOIMarkers();
+}
+
+function makeIcon(emoji,color='#f59e0b'){
+  return L.divIcon({html:`<div style="width:36px;height:36px;border-radius:50%;background:${color}22;border:2px solid ${color};display:flex;align-items:center;justify-content:center;font-size:1.2rem;box-shadow:0 0 12px ${color}44">${emoji}</div>`,iconSize:[36,36],iconAnchor:[18,18],popupAnchor:[0,-20],className:''});
+}
+function addPOIMarkers(){
+  [{lat:12.9716,lng:77.5946,name:'Bangalore',emoji:'🏙️'},{lat:12.9352,lng:77.6245,name:'ISKCON Temple',emoji:'🛕'},{lat:13.0067,lng:77.5713,name:'Lalbagh Gardens',emoji:'🌺'},{lat:12.9719,lng:77.5937,name:'Cubbon Park',emoji:'🌳'}]
+  .forEach(p=>L.marker([p.lat,p.lng],{icon:makeIcon(p.emoji,'#f59e0b')}).addTo(window.leafMap).bindPopup(`<b>${p.name}</b>`));
+}
+
+async function geocode(q){
+  const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&accept-language=en`,{headers:{'User-Agent':'ROAM-Travel-App/2.4'}});
+  const d=await r.json();if(!d.length)throw new Error('Not found: '+q);
+  return{lat:parseFloat(d[0].lat),lon:parseFloat(d[0].lon),name:d[0].display_name};
+}
+
+async function computeRoute(){
+  const btn=document.getElementById('routeBtn');btn.disabled=true;btn.textContent='Finding route…';
+  try{
+    const from=document.getElementById('mapFrom').value,to=document.getElementById('mapTo').value;
+    const [a,b]=await Promise.all([geocode(from),geocode(to)]);
+    if(routePolyline){window.leafMap.removeLayer(routePolyline);routePolyline=null;}
+    if(markerA){window.leafMap.removeLayer(markerA);markerA=null;}
+    if(markerB){window.leafMap.removeLayer(markerB);markerB=null;}
+    markerA=L.marker([a.lat,a.lon],{icon:makeIcon('📍','#22c55e')}).addTo(window.leafMap).bindPopup(`<b>Start:</b> ${from}`).openPopup();
+    markerB=L.marker([b.lat,b.lon],{icon:makeIcon('🎯','#f59e0b')}).addTo(window.leafMap).bindPopup(`<b>End:</b> ${to}`);
+    let routePoints=[[a.lat,a.lon],[b.lat,b.lon]],distKm=0,durationMin=0;
+    try{
+      const rr=await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=full&geometries=geojson`);
+      const rd=await rr.json();
+      if(rd.routes&&rd.routes.length){const rt=rd.routes[0];distKm=rt.distance/1000;durationMin=rt.duration/60;routePoints=rt.geometry.coordinates.map(c=>[c[1],c[0]]);}
+    }catch{
+      const R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLon=(b.lon-a.lon)*Math.PI/180;
+      const ha=Math.sin(dLat/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLon/2)**2;
+      distKm=R*2*Math.atan2(Math.sqrt(ha),Math.sqrt(1-ha));durationMin=distKm/0.85;
+    }
+    routePolyline=L.polyline(routePoints,{color:'#f59e0b',weight:4,opacity:0.85}).addTo(window.leafMap);
+    window.leafMap.fitBounds(routePolyline.getBounds(),{padding:[50,50]});
+    const hrs=Math.floor(durationMin/60),mins=Math.round(durationMin%60);
+    document.getElementById('rd').textContent=distKm.toFixed(0)+' km';
+    document.getElementById('rt').textContent=hrs>0?`${hrs}h ${mins}m`:`${mins} min`;
+    document.getElementById('rfuel').textContent='₹'+Math.round(distKm*6.5).toLocaleString('en-IN');
+    document.getElementById('rpt').textContent='₹'+Math.round(distKm*1.3).toLocaleString('en-IN');
+    document.getElementById('rflight').textContent=distKm>300?'₹'+Math.round(3000+distKm*2).toLocaleString('en-IN'):'N/A (<300km)';
+    document.getElementById('routeInfo').style.display='block';
+    document.getElementById('wLoc').textContent=to.split(',')[0];
+    document.getElementById('wTemp').textContent=[22,25,27,29,32,35][Math.floor(Math.random()*6)]+'°C';
+    document.getElementById('wDetails').textContent=['☀️ Sunny · Humidity 58%','⛅ Partly Cloudy · 65%','🌤️ Clear Sky · Humidity 52%','🌬️ Breezy · Humidity 48%'][Math.floor(Math.random()*4)];
+    document.getElementById('weatherCard').style.display='block';
+    btn.textContent='Update Route';
+  }catch(e){alert('Could not find location. Try being more specific, e.g. "Goa, India"');}
+  btn.disabled=false;
+}
+
+function mapFlyTo(lat,lng,name){
+  if(!window.leafMap)return;
+  go('map',document.querySelector('[data-page=map]'));
+  setTimeout(()=>{window.leafMap.flyTo([lat,lng],14,{duration:1.5});L.marker([lat,lng],{icon:makeIcon('📌','#a78bfa')}).addTo(window.leafMap).bindPopup(`<b>${name}</b>`).openPopup();},leafletReady?0:200);
+}
+
+// ============================================================
+// BUDGET
+// ============================================================
+let budgetChart=null,budgetMiniMap=null;
+async function calcBudget(){
+  const dest=document.getElementById('bDest').value||'Goa';
+  const days=parseInt(document.getElementById('bDays').value)||4,people=parseInt(document.getElementById('bPeople').value)||2;
+  const accom=document.getElementById('bAccom').value,transport=document.getElementById('bTransport').value,style=document.getElementById('bStyle').value;
+  const maxBudget=parseInt(document.getElementById('bMax').value)||30000;
+  const hotelNight={budget:700,mid:1800,luxury:6000}[accom];
+  const transportBase={bus:600,flight:4500,road:900}[transport];
+  const foodDay={budget:350,comfort:700,luxury:1500}[style];
+  const actDay={budget:250,comfort:600,luxury:2000}[style];
+  const hotel=hotelNight*days*Math.ceil(people/2),trans=transportBase*people*2,food=foodDay*people*days,acts=actDay*people*days;
+  const misc=Math.round((hotel+trans+food+acts)*0.08),total=hotel+trans+food+acts+misc,perPerson=Math.round(total/people);
+  const status=total<=maxBudget?'✅ Within budget':'⚠️ Exceeds budget by ₹'+(total-maxBudget).toLocaleString('en-IN');
+  const resultsEl=document.getElementById('budgetResults');
+  resultsEl.innerHTML=`
+    <div class="bcard fade-up"><div class="bcard-title">TOTAL ESTIMATED COST</div><div class="total-amount">₹${total.toLocaleString('en-IN')}</div><div class="total-sub">₹${perPerson.toLocaleString('en-IN')} per person · ${status}</div></div>
+    <div class="bcard fade-up"><div class="bcard-title">COST BREAKDOWN</div><div class="breakdown-grid">
+      <div class="bk-item"><div class="bk-icon">🏨</div><div class="bk-label">ACCOMMODATION</div><div class="bk-val">₹${hotel.toLocaleString('en-IN')}</div><div class="bk-pct">${Math.round(hotel/total*100)}% of total</div></div>
+      <div class="bk-item"><div class="bk-icon">✈️</div><div class="bk-label">TRANSPORT</div><div class="bk-val">₹${trans.toLocaleString('en-IN')}</div><div class="bk-pct">${Math.round(trans/total*100)}% of total</div></div>
+      <div class="bk-item"><div class="bk-icon">🍽️</div><div class="bk-label">FOOD & DINING</div><div class="bk-val">₹${food.toLocaleString('en-IN')}</div><div class="bk-pct">${Math.round(food/total*100)}% of total</div></div>
+      <div class="bk-item"><div class="bk-icon">🎭</div><div class="bk-label">ACTIVITIES</div><div class="bk-val">₹${acts.toLocaleString('en-IN')}</div><div class="bk-pct">${Math.round(acts/total*100)}% of total</div></div>
+      <div class="bk-item"><div class="bk-icon">🛍️</div><div class="bk-label">MISC & SHOPPING</div><div class="bk-val">₹${misc.toLocaleString('en-IN')}</div><div class="bk-pct">${Math.round(misc/total*100)}% of total</div></div>
+      <div class="bk-item"><div class="bk-icon">📅</div><div class="bk-label">DAILY SPEND</div><div class="bk-val">₹${Math.round(total/days).toLocaleString('en-IN')}</div><div class="bk-pct">per day total</div></div>
+    </div></div>
+    <div class="bcard fade-up"><div class="bcard-title">SPEND DISTRIBUTION</div><div class="chart-wrap"><canvas id="budgetChart"></canvas></div></div>
+    <div class="bcard fade-up"><div class="bcard-title">DESTINATION MAP</div><div id="mini-map"></div></div>
+    <div class="bcard fade-up"><div class="bcard-title">AI-GENERATED ITINERARY — ${dest.toUpperCase()}</div><div id="itinContent">${buildItinerary(dest,days,style)}</div></div>
+    <div class="bcard fade-up"><div class="bcard-title">SMART SAVING TIPS</div>
+      <div class="tip-item"><div class="tip-icon">✈️</div><div><div class="tip-text">Book flights 30–45 days ahead on Skyscanner or Google Flights</div><div class="tip-save">Save up to ₹${Math.round(trans*0.35).toLocaleString('en-IN')}</div></div></div>
+      <div class="tip-item"><div class="tip-icon">🏨</div><div><div class="tip-text">Use OYO Rooms or MakeMyTrip weekend deals — compare before booking</div><div class="tip-save">Save up to ₹${Math.round(hotel*0.3).toLocaleString('en-IN')}</div></div></div>
+      <div class="tip-item"><div class="tip-icon">🍛</div><div><div class="tip-text">Eat at local dhabas and street food stalls — authentic and budget-friendly</div><div class="tip-save">Save up to ₹${Math.round(food*0.4).toLocaleString('en-IN')}</div></div></div>
+      <div class="tip-item"><div class="tip-icon">📱</div><div><div class="tip-text">Use Google Pay travel offers and CRED for additional cashback on bookings</div><div class="tip-save">Additional 10–15% cashback</div></div></div>
+    </div>`;
+  const ctx2=document.getElementById('budgetChart').getContext('2d');
+  if(budgetChart)budgetChart.destroy();
+  budgetChart=new Chart(ctx2,{type:'doughnut',data:{labels:['Hotel','Transport','Food','Activities','Misc'],datasets:[{data:[hotel,trans,food,acts,misc],backgroundColor:['rgba(245,158,11,0.8)','rgba(59,130,246,0.8)','rgba(20,184,166,0.8)','rgba(167,139,250,0.8)','rgba(148,163,184,0.5)'],borderColor:['#f59e0b','#3b82f6','#14b8a6','#a78bfa','#475569'],borderWidth:2,hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'right',labels:{color:'#94a3b8',font:{size:11,family:'DM Sans'},padding:10}}},animation:{animateRotate:true,duration:800}}});
+  setTimeout(async()=>{
+    const miniEl=document.getElementById('mini-map');if(!miniEl)return;
+    if(budgetMiniMap){budgetMiniMap.remove();budgetMiniMap=null;}
+    budgetMiniMap=L.map('mini-map',{zoomControl:false,scrollWheelZoom:false,dragging:false}).setView([20.5937,78.9629],4);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'&copy; OSM &copy; CARTO',subdomains:'abcd',maxZoom:14}).addTo(budgetMiniMap);
+    try{const geo=await geocode(dest);budgetMiniMap.setView([geo.lat,geo.lon],9);L.marker([geo.lat,geo.lon],{icon:makeIcon('🎯','#f59e0b')}).addTo(budgetMiniMap).bindPopup(`<b>${dest}</b>`).openPopup();}catch(e){}
+  },300);
+}
+
+function buildItinerary(dest,days,style){
+  const destData={'Goa':['Beach sunrise at Baga + breakfast at a shack','Dudhsagar Waterfall day trip','Old Goa churches + Spice Plantation tour','Anjuna flea market + sunset at Vagator'],'Rajasthan':['Arrive Jaipur — Amber Fort + City Palace','Hawa Mahal + Jantar Mantar','Road trip to Jodhpur — Mehrangarh Fort','Jaisalmer — Golden Fort + Desert Safari'],'Kerala':['Arrive Kochi — Fort Kochi walk','Alleppey houseboat backwaters','Periyar Wildlife Sanctuary','Munnar tea gardens + Echo Point'],'Manali':['Arrive Manali — Hadimba Temple','Solang Valley snow activities','Rohtang Pass (weather permitting)','Kullu Manikaran hot springs'],'Bali':['Arrive — Seminyak beach','Ubud — rice terraces + temples','Nusa Penida island day trip','Kuta sunset + shopping'],'Bangkok':['Grand Palace + Wat Pho','Chatuchak market + floating market','Ayutthaya day trip','Khao San Road nightlife']};
+  const key=Object.keys(destData).find(k=>dest.toLowerCase().includes(k.toLowerCase()));
+  const acts=key?destData[key]:['Arrive and check in','Explore local sights','Day trip to nearby attractions','Leisure and departure'];
+  let html='';
+  for(let d=0;d<Math.min(days,8);d++){html+=`<div class="itinerary-day"><div class="itin-day-label">DAY ${d+1}</div><div class="itin-item">${acts[d%acts.length]}</div><div class="itin-item" style="color:var(--text3);font-size:0.72rem">Est. spend: ₹${(1500+Math.floor(Math.random()*2000)).toLocaleString('en-IN')}</div></div>`;}
+  return html||'<div style="color:var(--text3)">Itinerary will appear here.</div>';
+}
+
+// ============================================================
+// CHAT — requires ANTHROPIC_API_KEY above
+// ============================================================
+function setChat(text){document.getElementById('chatInput').value=text;go('chat',document.querySelector('[data-page=chat]'));}
+
+async function sendMsg(){
+  const input=document.getElementById('chatInput'),btn=document.getElementById('sendBtn');
+  const msg=input.value.trim();if(!msg||btn.disabled)return;
+  if(ANTHROPIC_API_KEY==='YOUR_API_KEY_HERE'){addBubble('bot','⚠️ Setup',`Please add your Anthropic API key at the top of the script (ANTHROPIC_API_KEY variable).\n\nGet one free at: https://console.anthropic.com`);return;}
+  addBubble('user',null,msg);input.value='';btn.disabled=true;
+  const thinkId='think-'+Date.now();addThinking(thinkId);
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':ANTHROPIC_API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-api-key-access':'true'},
+      body:JSON.stringify({
+        model:'claude-sonnet-4-20250514',
+        max_tokens:1000,
+        system:`You are ROAM, a friendly AI travel planning assistant specialising in Indian and Asian destinations. Help users plan trips with detailed itineraries, realistic costs in Indian Rupees, accommodation suggestions, transport options, and local tips. Give day-by-day itineraries, include specific cost estimates in ₹, mention real places and hotels, suggest transport with costs. Be concise but comprehensive (max 350 words). Format clearly with sections when helpful.`,
+        messages:[{role:'user',content:msg}]
+      })
+    });
+    if(!res.ok){const err=await res.json().catch(()=>({}));throw new Error(err.error?.message||'API error '+res.status);}
+    const data=await res.json();
+    removeEl(thinkId);
+    const text=data.content?.[0]?.text||"Sorry, I couldn't get a response. Please try again!";
+    addBubble('bot','✈️ ROAM AI',text);
+  }catch(e){
+    removeEl(thinkId);
+    addBubble('bot','⚠️ Error','Connection error: '+e.message+'\n\nCheck your API key and internet connection.');
+  }
+  btn.disabled=false;
+}
+
+function addBubble(type,agent,text){
+  const c=document.getElementById('chatMsgs'),d=document.createElement('div');
+  d.className='bubble '+(type==='user'?'user':'bot');
+  if(agent)d.innerHTML=`<div class="bubble-agent">${agent}</div>${text.replace(/\n/g,'<br>').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')}`;
+  else d.textContent=text;
+  c.appendChild(d);c.scrollTop=c.scrollHeight;
+}
+function addThinking(id){
+  const c=document.getElementById('chatMsgs'),d=document.createElement('div');
+  d.className='bubble bot';d.id=id;
+  d.innerHTML=`<div class="bubble-agent">✈️ ROAM AI</div><div class="thinking-dots"><div class="td"></div><div class="td"></div><div class="td"></div></div>`;
+  c.appendChild(d);c.scrollTop=c.scrollHeight;
+}
+function removeEl(id){const el=document.getElementById(id);if(el)el.remove();}
+
+// ============================================================
+// AGENTS
+// ============================================================
+const AGENTS=[
+  {name:'NLP Interpreter',model:'BERT-large + spaCy NER',emoji:'🧠',color:'#f59e0b',status:'active',acc:'97.8%',lat:'43ms',req:0,tasks:['Tokenizing query…','Intent classified: TRAVEL_PLAN','Entity: dest=Goa, days=3','Sentiment: POSITIVE','Forwarding to orchestrator','NER: budget=₹20,000'],progress:97},
+  {name:'Route Planner',model:'A* · Dijkstra · OSRM API',emoji:'🗺️',color:'#3b82f6',status:'computing',acc:'12K POIs',lat:'118ms',req:0,tasks:['Geocoding destination…','OSRM routing query sent','Road network: 2341 nodes','Optimal path computed','3 waypoints identified','Distance: 562km ✓'],progress:85},
+  {name:'Budget Optimizer',model:'Linear Programming · Forecast',emoji:'💰',color:'#22c55e',status:'active',acc:'96.4%',lat:'28ms',req:0,tasks:['Received budget constraint','Hotel: 3★ × 3nights = ₹5,400','Flight roundtrip = ₹8,000','Food: ₹600/day = ₹1,800','LP constraints satisfied ✓','Sending plan to synth…'],progress:96},
+  {name:'Recommender',model:'FAISS · Collaborative Filter · RAG',emoji:'⭐',color:'#a78bfa',status:'active',acc:'50K DB',lat:'65ms',req:0,tasks:['FAISS index: 50,234 items','Query vector computed','Top-20 similar retrieved','CF: 847 user profiles matched','Content score: Goa 0.94','Ranked list ready ✓'],progress:91},
+  {name:'Itinerary Synth',model:'LLaMA-3-8B · Template Engine',emoji:'🔮',color:'#14b8a6',status:'idle',acc:'8B params',lat:'1.2s',req:0,tasks:['Prompt assembled (1,024 tok)','Day 1: Arrive + Baga Beach','Day 2: Old Goa tour','Day 3: Water sports','Structured output generated','512 tokens, 1.2s elapsed ✓'],progress:78},
+  {name:'Orchestrator',model:'LangChain · Multi-Agent System',emoji:'🎯',color:'#ef4444',status:'active',acc:'98.2%',lat:'8ms',req:0,tasks:['User query received','Dispatching 4 sub-agents…','Monitoring agent health…','Timeout: 200ms per agent','All agents responded ✓','Aggregating + sending reply'],progress:99},
+];
+
+function buildAgentsGrid(){
+  const grid=document.getElementById('agentsGrid');if(!grid)return;grid.innerHTML='';
+  AGENTS.forEach((ag,i)=>{
+    const statusColor={active:'#22c55e',computing:'#f59e0b',idle:'#475569'}[ag.status];
+    const statusText={active:'Active',computing:'Processing',idle:'Standby'}[ag.status];
+    const card=document.createElement('div');card.className='ag-card';card.id='agcard-'+i;
+    card.innerHTML=`<div class="ag-card-glow" style="background:${ag.color}"></div>
+      <div class="ag-header"><div class="ag-avatar" style="background:${ag.color}18"><span>${ag.emoji}</span></div><div><div class="ag-name">${ag.name}</div><div class="ag-model">${ag.model}</div></div></div>
+      <div class="ag-status-row"><div class="ag-status-dot" style="background:${statusColor};box-shadow:0 0 6px ${statusColor};animation:pulse-dot 1.5s infinite"></div><div class="ag-status-text" style="color:${statusColor}">${statusText}</div><div style="margin-left:auto;font-size:0.65rem;color:var(--text3);font-family:'JetBrains Mono',monospace">ID: AGT-${String(i+1).padStart(3,'0')}</div></div>
+      <div class="ag-metrics"><div class="ag-metric"><div class="ag-metric-val" style="color:${ag.color}">${ag.acc}</div><div class="ag-metric-lbl">ACCURACY</div></div><div class="ag-metric"><div class="ag-metric-val">${ag.lat}</div><div class="ag-metric-lbl">LATENCY</div></div><div class="ag-metric"><div class="ag-metric-val" id="agt-req-${i}">0</div><div class="ag-metric-lbl">REQUESTS</div></div></div>
+      <div class="ag-progress"><div class="ag-progress-label"><span>Utilisation</span><span style="color:${ag.color}">${ag.progress}%</span></div><div class="ag-progress-track"><div class="ag-progress-fill" style="width:${ag.progress}%;background:${ag.color}"></div></div></div>
+      <div class="ag-log" id="aglog-${i}"></div>`;
+    grid.appendChild(card);
+  });
+}
+
+function startLiveLogs(){
+  AGENTS.forEach((ag,i)=>{
+    let t=0;
+    const run=()=>{
+      const logEl=document.getElementById('aglog-'+i),reqEl=document.getElementById('agt-req-'+i);if(!logEl)return;
+      const line=document.createElement('div');line.className='ag-log-line'+(t%3===0?' accent':'');
+      const ts=new Date().toLocaleTimeString('en',{hour12:false});line.textContent=`[${ts}] ${ag.tasks[t%ag.tasks.length]}`;
+      logEl.appendChild(line);if(logEl.children.length>10)logEl.removeChild(logEl.firstChild);
+      if(reqEl){ag.req++;reqEl.textContent=ag.req;}t++;setTimeout(run,700+Math.random()*1200);
+    };setTimeout(run,i*400);
+  });
+}
+
+function startPipelineTick(){
+  const ids=['pp0','pp1','pp2','pp3','pp4','pp5','pp6'],bases=[12,48,8,130,22,800,5];
+  setInterval(()=>{ids.forEach((id,i)=>{const el=document.getElementById(id);if(el){const v=bases[i]+Math.round((Math.random()-.5)*bases[i]*0.2);el.textContent=(v<1000?v+'ms':+(v/1000).toFixed(1)+'s');}});},1800);
+}
+
+const commsTemplates=[
+  ()=>`<span class="cf-from">[ORCH→NLP]</span> <span class="cf-msg">process_query id=${Math.random().toString(16).slice(2,8)}</span>`,
+  ()=>`<span class="cf-from">[NLP→ORCH]</span> <span class="cf-msg">intent=TRAVEL_PLAN confidence=${(0.94+Math.random()*0.05).toFixed(2)}</span>`,
+  ()=>`<span class="cf-from">[ORCH→ROUTE]</span> <span class="cf-msg">compute_path from=BLR dest=GOA mode=drive</span>`,
+  ()=>`<span class="cf-to">[ROUTE→ORCH]</span> <span class="cf-msg">path_ready dist=${(140+Math.floor(Math.random()*600))}km eta=${(60+Math.floor(Math.random()*300))}min</span>`,
+  ()=>`<span class="cf-from">[ORCH→BUD]</span> <span class="cf-msg">optimize_cost max=₹${(10000+Math.floor(Math.random()*40000)).toLocaleString('en-IN')} days=${1+Math.floor(Math.random()*7)}</span>`,
+  ()=>`<span class="cf-to">[BUD→ORCH]</span> <span class="cf-msg">plan_ready total=₹${(8000+Math.floor(Math.random()*35000)).toLocaleString('en-IN')} status=OK</span>`,
+  ()=>`<span class="cf-from">[ORCH→REC]</span> <span class="cf-msg">recommend pref=beach budget=mid season=winter</span>`,
+  ()=>`<span class="cf-to">[REC→ORCH]</span> <span class="cf-msg">recs_ready count=${10+Math.floor(Math.random()*15)} top=Goa score=0.94</span>`,
+  ()=>`<span class="cf-from">[ORCH→SYNTH]</span> <span class="cf-msg">generate_itinerary days=${1+Math.floor(Math.random()*7)} style=comfort</span>`,
+  ()=>`<span class="cf-to">[SYNTH→ORCH]</span> <span class="cf-msg">itinerary_ready tokens=${400+Math.floor(Math.random()*200)} time=1.${Math.floor(Math.random()*9)}s</span>`,
+];
+let commsIdx=0;
+function startCommsBus(){
+  const feed=document.getElementById('commsFeed');if(!feed)return;
+  const add=()=>{
+    const line=document.createElement('div');line.className='comms-line';
+    const ts=new Date().toLocaleTimeString('en',{hour12:false});
+    line.innerHTML=`${ts} › ${commsTemplates[commsIdx%commsTemplates.length]()}`;commsIdx++;
+    feed.appendChild(line);if(feed.children.length>12)feed.removeChild(feed.firstChild);
+    setTimeout(add,900+Math.random()*700);
+  };add();
+}
+</script>
+</body>
+</html>
